@@ -42,12 +42,20 @@ async function upload(file) {
 	const r = await postiz('/upload', { method: 'POST', body: form });
 	return { id: r.id, path: r.path };
 }
+const asChannel = (c) => (typeof c === 'string' ? { id: c } : c);
+// The English TikTok account (ex @goodpush.en) now belongs to Undercut (Dec 2026): GoodPush never posts there again.
+// GoodPush English stays on Instagram; Spanish stays on Instagram + TikTok.
+const NOT_GOODPUSH = new Set(['cmwkpo5jw0009qu7y56pnvnrh']);
 async function channels() {
-	if (process.env.POSTIZ_CHANNELS) return JSON.parse(process.env.POSTIZ_CHANNELS);
+	if (process.env.POSTIZ_CHANNELS) {
+		const map = JSON.parse(process.env.POSTIZ_CHANNELS);
+		for (const l of Object.keys(map)) for (const k of Object.keys(map[l])) if (NOT_GOODPUSH.has(asChannel(map[l][k]).id)) delete map[l][k];
+		return map;
+	}
 	const list = await postiz('/integrations');
 	const map = {};
 	for (const i of Array.isArray(list) ? list : list.integrations ?? []) {
-		if (i.disabled) continue;
+		if (i.disabled || NOT_GOODPUSH.has(i.id)) continue;
 		const who = `${i.profile ?? ''} ${i.name ?? ''}`.toLowerCase();
 		const lang = /goodpush[._ -]?en\b/.test(who) ? 'en' : /goodpush[._ -]?es\b/.test(who) ? 'es' : null;
 		const kind = String(i.identifier ?? i.providerIdentifier ?? '').startsWith('instagram') ? 'instagram' : String(i.identifier ?? i.providerIdentifier ?? '').startsWith('tiktok') ? 'tiktok' : null;
@@ -55,7 +63,6 @@ async function channels() {
 	}
 	return map;
 }
-const asChannel = (c) => (typeof c === 'string' ? { id: c } : c);
 
 // ---------- run ----------
 const now = Date.now();
